@@ -28,7 +28,7 @@ export function cleanTitle(text: string) {
 
 // A launch belongs to this document only. User navigation, history traversal,
 // and pagehide invalidate it even when Gemini keeps the same composer alive.
-export function trackDraft(project: string, save: (project: string, url: string, title: string) => Promise<void>, status: (text: string) => void) {
+export function trackDraft(project: string, save: (project: string, url: string, title: string) => Promise<void>, status: (text: string) => void, onStop: () => void) {
   const initial = route(location.href);
   if (!initial || initial.chat) return;
   const controller = new AbortController();
@@ -38,7 +38,7 @@ export function trackDraft(project: string, save: (project: string, url: string,
   let sentText = '';
   let candidate = '';
   const normalize = (s: string) => s.replace(/\s+/g, ' ').trim();
-  const stop = () => { controller.abort(); clearInterval(timer); };
+  const stop = () => { controller.abort(); clearInterval(timer); onStop(); };
   const cancel = () => { stop(); status('Automatic filing canceled. You can still add the current chat.'); };
   const editorSelector = 'rich-textarea [contenteditable=true], [contenteditable=true][role=textbox], .ql-editor[contenteditable=true], textarea';
   function markSend() {

@@ -33,9 +33,9 @@ export default defineBackground(() => {
       return;
     }
     if (action.kind === 'save-turns') {
-      const current = route(sender.url || '');
+      const current = route(sender.tab?.url || sender.url || '');
       if (!current?.chat || current.id !== route(action.chat)?.id ||
-          !data.projects.some(project => project.id === action.project)) return;
+          !data.chats.some(chat => chat.url === current.chat && chat.project === action.project)) return;
       const now = Date.now();
       const entries = (data.memory || []).filter(entry => entry.project !== action.project || entry.chat !== current.chat);
       const turns = action.turns.slice(-80).map(turn => ({

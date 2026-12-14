@@ -1,4 +1,4 @@
-import { makeSidebar } from '../lib/sidebar';
+﻿import { makeSidebar } from '../lib/sidebar';
 import { conversationTitle, sidebar, trackDraft } from '../lib/gemini';
 import { KEY, library, route } from '../lib/model';
 import { request, readLibrary, errorText } from '../lib/api';
@@ -31,41 +31,46 @@ export default defineContentScript({
       if (message.kind === 'metadata') reply({ url: route(location.href)?.chat, title: conversationTitle(location.href) });
     };
     chrome.runtime.onMessage.addListener(metadata);
-    void readLibrary().then(view.update).catch(e => view.status(errorText(e)));
-    let activeProject: string | null = null;
+
+    let data = library();
+    let draftProject: string | null = null;
+    const launchPath = location.pathname;
+    function projectForPage() {
+      const page = route(location.href);
+      if (!page) return null;
+      if (!page.chat) return location.pathname === launchPath ? draftProject : null;
+      return data.chats.find(chat => chat.url === page.chat)?.project || null;
+    }
     let lastTranscript = '';
     async function syncProjectMemory() {
-      const library = await readLibrary();
+      const activeProject = projectForPage();
       const currentChat = route(location.href)?.chat;
-      activeProject = currentChat
-        ? library.chats.find(chat => chat.url === currentChat)?.project
-          || library.chats.find(chat => new URL(chat.url).pathname.split('/').pop() === route(currentChat)?.id)?.project
-          || null
-        : null;
       const main = document.querySelector('main');
-      if (!activeProject || !main) return;
+      if (!activeProject || !currentChat || !main) return;
       const userTurns = Array.from(main.querySelectorAll<HTMLElement>('user-query, [data-message-author-role="user"]'));
       const modelTurns = Array.from(main.querySelectorAll<HTMLElement>('model-response, [data-message-author-role="assistant"]'));
       const turns = userTurns.flatMap((user, index) => {
-        const userText = (user.innerText || user.textContent || '').trim();
+        const userText = (user.innerText || user.textContent || '').split('[End Memora project context]').pop()!.trim();
         const response = modelTurns[index];
         const geminiText = (response?.innerText || response?.textContent || '').trim();
         return userText && geminiText ? [{userText, geminiText}] : [];
       });
-      const fingerprint = JSON.stringify(turns);
+      const fingerprint = JSON.stringify([activeProject,currentChat,turns]);
       if (turns.length && fingerprint !== lastTranscript) {
         lastTranscript = fingerprint;
         await request({kind:'save-turns', project:activeProject, chat:currentChat!, turns});
       }
     }
     const composerSelector = 'rich-textarea [contenteditable=true], [contenteditable=true][role=textbox], .ql-editor[contenteditable=true], textarea';
-    async function addProjectContext(event: Event) {
+    function addProjectContext(event: Event) {
       const target = event.target;
-      if (!(target instanceof Element) || !target.closest(composerSelector) || !activeProject) return;
-      const editor = target.closest<HTMLElement>(composerSelector);
+      const activeProject = projectForPage();
+      if (!activeProject || !(target instanceof Element) || !event.isTrusted) return;
+      const control = target.closest('button,[role=button]');
+      if (event.type === 'click' && !/\bsend\b/i.test([control?.getAttribute('aria-label'),control?.getAttribute('data-test-id'),control?.getAttribute('mattooltip')].join(' '))) return;
+      const editor = event.type === 'click' ? document.querySelector<HTMLElement>(composerSelector) : target.closest<HTMLElement>(composerSelector);
       const currentText = editor instanceof HTMLTextAreaElement ? editor.value : editor?.innerText || '';
       if (!currentText.trim()) return;
-      const data = await readLibrary();
       const memory = (data.memory || []).filter(item => item.project === activeProject && item.chat !== route(location.href)?.chat);
       if (!memory.length) return;
       const recent = memory.slice(-24);
@@ -79,28 +84,34 @@ export default defineContentScript({
         editor.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:prompt}));
       } else if (editor) {
         editor.focus();
-        document.execCommand('selectAll');
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
         document.execCommand('insertText',false,prompt);
       }
     }
-    document.addEventListener('click', event => { void addProjectContext(event).catch(error => view.status(errorText(error))); }, true);
-    document.addEventListener('keydown', event => {
-      if (event.key === 'Enter' && !event.shiftKey && event.target instanceof Element && event.target.closest(composerSelector))
-        void addProjectContext(event).catch(error => view.status(errorText(error)));
-    }, true);
+    ctx.addEventListener(document, 'click', addProjectContext, {capture:true});
+    ctx.addEventListener(document, 'keydown', (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && !event.isComposing && !event.shiftKey && event.target instanceof Element && event.target.closest(composerSelector))
+        addProjectContext(event);
+    }, {capture:true});
     const memoryObserver = new MutationObserver(() => { void syncProjectMemory().catch(error => view.status(errorText(error))); });
     memoryObserver.observe(document.documentElement,{childList:true,subtree:true});
     const refreshMemoryProject = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === 'local' && changes[KEY]) void syncProjectMemory().catch(error => view.status(errorText(error)));
+      if (area === 'local' && changes[KEY]) { data = library(changes[KEY].newValue); void syncProjectMemory().catch(error => view.status(errorText(error))); }
     };
     chrome.storage.onChanged.addListener(refreshMemoryProject);
     void syncProjectMemory().catch(error => view.status(errorText(error)));
-    void request<string | null>({kind:'claim'}).then(project => {
+    void Promise.all([readLibrary(), request<string | null>({kind:'claim'})]).then(([initial, project]) => {
+      data = initial; view.update(data); void syncProjectMemory().catch(e => view.status(errorText(e)));
+      draftProject = project;
       if (!project) return;
       trackDraft(project, async (project, url, title) => {
         try { view.status(await request({kind:'save', project, url, title})); }
         catch (error) { view.status(errorText(error)); }
-      }, view.status);
+      }, view.status, () => { draftProject = null; });
     }).catch(e => view.status(errorText(e)));
     ctx.onInvalidated(() => {
       observer.disconnect(); cancelAnimationFrame(frame); view.host.remove();
@@ -111,3 +122,5 @@ export default defineContentScript({
     });
   },
 });
+
+

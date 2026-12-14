@@ -76,9 +76,11 @@ export function edit(data: Library, action: Edit): string {
       if (!chat || chat.project !== (action.kind === 'move' ? action.from : action.project))
         throw Error('The shortcut changed in another tab.');
       if (action.kind === 'move') {
+        for (const turn of data.memory || []) if (turn.chat === chat.url) turn.project = project.id;
         chat.project = project.id;
         return 'Moved to ' + project.name + '.';
       }
+      data.memory = data.memory?.filter(turn => turn.chat !== chat.url);
       data.chats = data.chats.filter(c => c !== chat);
       return 'Shortcut removed.';
     }

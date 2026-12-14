@@ -23,7 +23,8 @@ function fixture() {
       const query=document.createElement('user-query');
       query.textContent=editor.value;
       document.title=editor.value+' - Google Gemini';
-      document.querySelector('article').replaceChildren(query);
+      const answer=document.createElement('model-response'); answer.textContent='Recorded reply';
+      document.querySelector('article').replaceChildren(query,answer);
       editor.value='';history.pushState({},'', '/u/2/app/'+id);
     }
     document.querySelector('main button').onclick=send;
@@ -125,5 +126,34 @@ test('unpacked extension in a persistent Chromium profile', {timeout:120000}, as
     await popup.close();
     // Confirm the source chat is still reachable after moving/removing its shortcut.
     await page.goto(draft+'/bb22'); await page.getByLabel('Enter a prompt for Gemini').waitFor();
+    // Index an existing conversation and inspect what the native send handler gets.
+    await page.goto(existing);
+    await button(page,'Alpha').waitFor();
+    await page.locator('article').evaluate(el => { el.innerHTML='<user-query>Launch code Orchid</user-query><model-response>Confirmed</model-response>'; });
+    async function waitForMemory(text) {
+      await worker.evaluate(async text => {
+        for (let i=0;i<80;i++) {
+          const data=(await chrome.storage.local.get('memora.library'))['memora.library'];
+          if(data.memory?.some(turn=>turn.userText===text)) return;
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        throw Error('Missing saved turn: '+text);
+      },text);
+    }
+    await waitForMemory('Launch code Orchid');
+    const recall=await newDraft('Alpha');
+    await recall.locator('textarea').fill('Launch date Friday');
+    await button(recall,'Send message').click();
+    assert.match(await recall.locator('user-query').innerText(),/Launch code Orchid/);
+    await waitForMemory('Launch date Friday');
+    await page.reload(); await button(page,'Alpha').waitFor();
+    await page.locator('textarea').fill('What date?'); await page.locator('textarea').press('Enter');
+    assert.match(await page.locator('user-query').innerText(),/Launch date Friday/);
+    await button(page,'Create project').click();
+    await page.getByLabel('Project name').fill('Independent');
+    await button(page,'Create').click();
+    const isolated=await newDraft('Independent');
+    await isolated.locator('textarea').fill('What date?'); await button(isolated,'Send message').click();
+    assert.equal(await isolated.locator('user-query').innerText(),'What date?');
   } finally { await ctx.close(); server.close(); await rm(profile,{recursive:true,force:true,maxRetries:4,retryDelay:250}); }
 });
