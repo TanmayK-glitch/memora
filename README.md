@@ -1,6 +1,6 @@
 # Memora
 
-Memora adds personal project folders to Gemini's desktop sidebar. Each shortcut stores a conversation title, its Gemini link and its assigned project in this browser profile.
+Memora adds personal project folders to Gemini's desktop sidebar. Each project keeps its conversation shortcuts and a local shared transcript memory in this browser profile.
 
 ## Install
 

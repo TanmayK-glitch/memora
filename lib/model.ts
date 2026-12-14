@@ -1,7 +1,14 @@
 export const KEY = 'memora.library';
 export interface Project { id: string; name: string }
 export interface Shortcut { url: string; title: string; project: string }
-export interface Library { version: 1; projects: Project[]; chats: Shortcut[] }
+export interface ProjectMemory {
+  project: string;
+  chat: string;
+  userText: string;
+  geminiText: string;
+  updatedAt: number;
+}
+export interface Library { version: 1; projects: Project[]; chats: Shortcut[]; memory?: ProjectMemory[] }
 export type Edit =
   | { kind: 'create'; name: string }
   | { kind: 'rename'; project: string; name: string }
@@ -17,6 +24,8 @@ export function library(value?: unknown): Library {
     || !data.projects.every(p => typeof p?.id === 'string' && typeof p.name === 'string')
     || !data.chats.every(c => typeof c?.url === 'string' && route(c.url)?.chat === c.url && typeof c.title === 'string' && typeof c.project === 'string'))
     throw Error('This project library could not be read. Your saved data has been preserved.');
+  data.memory ??= [];
+  if (!Array.isArray(data.memory)) throw Error('Project memory could not be read. Your saved data has been preserved.');
   return data as Library;
 }
 
@@ -48,6 +57,7 @@ export function edit(data: Library, action: Edit): string {
     case 'delete':
       data.projects = data.projects.filter(p => p !== project);
       data.chats = data.chats.filter(c => c.project !== project.id);
+      data.memory = (data.memory || []).filter(entry => entry.project !== project.id);
       return 'Project deleted.';
     default: {
       const parsed = route(action.url);

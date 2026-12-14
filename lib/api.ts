@@ -1,5 +1,6 @@
 import { KEY, library, type Library, type Edit } from './model';
-export type Request = Edit | {kind: 'start'; project: string} | {kind: 'claim'};
+export type Request = Edit | {kind: 'start'; project: string} | {kind: 'claim'}
+  | {kind: 'save-turns'; project: string; chat: string; turns: Array<{userText: string; geminiText: string}>};
 export async function request<T = string>(action: Request): Promise<T> {
   const reply = await chrome.runtime.sendMessage(action);
   if (!reply?.ok) throw Error(reply?.error || 'Memora could not finish. Refresh this tab and try again.');

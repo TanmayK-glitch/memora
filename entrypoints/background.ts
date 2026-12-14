@@ -32,6 +32,23 @@ export default defineBackground(() => {
       await chrome.storage.session.set({ [draftKey(tab.id)]: { draft: current.draft, project: action.project } });
       return;
     }
+    if (action.kind === 'save-turns') {
+      const current = route(sender.url || '');
+      if (!current?.chat || current.id !== route(action.chat)?.id ||
+          !data.projects.some(project => project.id === action.project)) return;
+      const now = Date.now();
+      const entries = (data.memory || []).filter(entry => entry.project !== action.project || entry.chat !== current.chat);
+      const turns = action.turns.slice(-80).map(turn => ({
+        project: action.project,
+        chat: current.chat!,
+        userText: turn.userText.slice(0, 8000),
+        geminiText: turn.geminiText.slice(0, 16000),
+        updatedAt: now,
+      }));
+      data.memory = [...entries, ...turns].slice(-1200);
+      await chrome.storage.local.set({ [KEY]: data });
+      return;
+    }
     const status = edit(data, action);
     await chrome.storage.local.set({ [KEY]: data });
     return status;
