@@ -1,0 +1,20 @@
+{
+  "name": "memora",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Project folders for Gemini conversations",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "check": "wxt prepare && tsc --noEmit",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.0",
+    "playwright": "^1.66.0",
+    "selfsigned": "^5.5.0",
+    "typescript": "~5.9.3",
+    "wxt": "0.21.5"
+  }
+}
